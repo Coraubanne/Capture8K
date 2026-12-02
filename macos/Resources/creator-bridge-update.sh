@@ -7,12 +7,16 @@ autoload -Uz is-at-least
 mode=${1:-}
 expected=${2:-}
 preference=${4:-}
-install_root="${3:-${HOME}}/Library/Application Support/Adobe/UXP/Plugins/External"
+uxp_root="${3:-${HOME}}/Library/Application Support/Adobe/UXP"
+install_root="$uxp_root/Plugins/External"
+registry="$uxp_root/PluginsInfo/v1/premierepro.json"
 plugin_id=fr.clipflow.premiere.bridge
 repository=Coraubanne/CreatorBridge
 files=(manifest.json index.html index.js styles.css LICENSE)
 workspace="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/creator-bridge-update.XXXXXX")"
-trap '/bin/rm -rf -- "$workspace"' EXIT
+stage=""
+registration_stage=""
+trap '[[ -z "$registration_stage" ]] || /bin/rm -f -- "$registration_stage"; [[ -z "$stage" ]] || /bin/rm -rf -- "$stage"; /bin/rm -rf -- "$workspace"' EXIT
 
 valid_version() {
   [[ "$1" =~ '^(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})$' ]]
@@ -53,11 +57,8 @@ premiere_selected() {
   [[ -z "$preference" || "$(/usr/bin/plutil -extract outputMode raw -o - "$preference" 2>/dev/null)" == premiere ]]
 }
 
-install_payload() {
-  local payload=$1 latest=$2 current folder version target lock bridge_lock
-  valid_plugin "$payload"
-  [[ "$(manifest_value "$payload" version)" == "$latest" ]]
-  /bin/mkdir -p "$install_root"
+lock_installation() {
+  local lock
   [[ -d "$install_root" && ! -L "$install_root" ]]
   zmodload zsh/system
   lock="$install_root/.creator-bridge.lock"
@@ -65,29 +66,117 @@ install_payload() {
   : >> "$lock"
   zsystem flock -t 10 -f bridge_lock "$lock"
   premiere_selected
+}
 
-  current="$(installed_version)"
-  if is-at-least "$latest" "$current"; then
-    result "$current" "$latest" false false
-    return 0
+register_version() {
+  local version=$1 folder="$install_root/${plugin_id}_${1}"
+  local entry_path="\$localPlugins/External/${plugin_id}_${version}"
+  local prefix="\$localPlugins/External/${plugin_id}_"
+  local minimum snapshot="$workspace/premiere-registration.json"
+  local count index key old_path old_version record
+  local found=false existing=false
+
+  valid_plugin "$folder"
+  minimum="$(manifest_value "$folder" host.minVersion)"
+  valid_version "$minimum"
+  /bin/mkdir -p "${registry:h}"
+  [[ ! -L "${registry:h}" && ! -L "$registry" ]]
+  registration_stage="$(/usr/bin/mktemp "${registry:h}/.creator-bridge.XXXXXX")"
+  if [[ -e "$registry" ]]; then
+    [[ -f "$registry" ]]
+    /bin/cp -p -- "$registry" "$snapshot"
+    /bin/cp -p -- "$snapshot" "$registration_stage"
+    existing=true
+  else
+    print -r -- '{"plugins":[]}' > "$registration_stage"
   fi
 
-  target="$install_root/${plugin_id}_${latest}"
-  [[ ! -e "$target" && ! -L "$target" ]]
-  stage="$(/usr/bin/mktemp -d "$install_root/.creator-bridge-stage.XXXXXX")"
-  trap '/bin/rm -rf -- "$workspace" "$stage"' EXIT
-  /usr/bin/ditto "$payload" "$stage/plugin"
-  /bin/mv "$stage/plugin" "$target"
+  count="$(/usr/bin/plutil -extract plugins raw -expect array -o - "$registration_stage")"
+  for (( index = 0; index < count; index++ )); do
+    key="plugins.$index"
+    [[ "$(/usr/bin/plutil -extract "$key.pluginId" raw -expect string -o - "$registration_stage" 2>/dev/null)" == "$plugin_id" ]] || continue
+    found=true
+    old_path="$(/usr/bin/plutil -extract "$key.path" raw -expect string -o - "$registration_stage")"
+    old_version="${old_path#"$prefix"}"
+    # Leave installations managed from another location to their own installer.
+    valid_version "$old_version"
+    [[ "$old_path" == "$prefix$old_version" ]]
+    if [[ "$old_path" != "$entry_path" ||
+          "$(/usr/bin/plutil -extract "$key.versionString" raw -o - "$registration_stage" 2>/dev/null)" != "$version" ||
+          "$(/usr/bin/plutil -extract "$key.hostMinVersion" raw -o - "$registration_stage" 2>/dev/null)" != "$minimum" ]]; then
+      /usr/bin/plutil -replace "$key.path" -string "$entry_path" "$registration_stage"
+      /usr/bin/plutil -replace "$key.versionString" -string "$version" "$registration_stage"
+      /usr/bin/plutil -replace "$key.hostMinVersion" -string "$minimum" "$registration_stage"
+    fi
+  done
+  if [[ "$found" == false ]]; then
+    record="$(printf '{"pluginId":"%s","path":"%s","versionString":"%s","hostMinVersion":"%s","name":"Creator Bridge","status":"enabled","type":"uxp"}' "$plugin_id" "$entry_path" "$version" "$minimum")"
+    /usr/bin/plutil -insert plugins -json "$record" -append "$registration_stage"
+  fi
+
+  /bin/cp -- "$registration_stage" "$workspace/registered.json"
+  if [[ "$existing" == true ]]; then
+    [[ ! -L "$registry" ]]
+    /usr/bin/cmp -s -- "$snapshot" "$registry"
+    if /usr/bin/cmp -s -- "$snapshot" "$registration_stage"; then return 0; fi
+  else
+    [[ ! -e "$registry" && ! -L "$registry" ]]
+  fi
+  /bin/mv -f -- "$registration_stage" "$registry"
+  registration_stage=""
+}
+
+prune_previous_versions() {
+  local latest=$1 folder version process_status=0
+  # A running Premiere can still read files from its old registration.
+  # Keep those files when the process list can't be read, too.
+  /usr/bin/pgrep -f '/Contents/MacOS/Adobe Premiere( Pro)?( [0-9]{4})?([[:space:]]|$)' >/dev/null 2>&1 || process_status=$?
+  [[ "$process_status" == 1 ]] || return 0
   for folder in "$install_root"/${plugin_id}_*(N/); do
     valid_plugin "$folder" || continue
     version="$(manifest_value "$folder" version)"
     valid_version "$version" || continue
     [[ "${folder:t}" == "${plugin_id}_${version}" && "$version" != "$latest" ]] || continue
     if is-at-least "$version" "$latest"; then
+      # Adobe can write its registry independently of the companion lock.
+      [[ -f "$registry" && ! -L "$registry" ]] || return 0
+      /usr/bin/cmp -s -- "$workspace/registered.json" "$registry" || return 0
       /bin/rm -rf -- "$folder" || true
     fi
   done
-  result "$latest" "$latest" false true
+}
+
+repair_current_version() {
+  local current bridge_lock
+  [[ -d "$install_root" ]] || return 0
+  lock_installation
+  current="$(installed_version)"
+  if [[ "$current" != 0.0.0 ]]; then
+    register_version "$current"
+    prune_previous_versions "$current"
+  fi
+  zsystem flock -u "$bridge_lock"
+}
+
+install_payload() {
+  local payload=$1 latest=$2 current target bridge_lock installed=false
+  valid_plugin "$payload"
+  [[ "$(manifest_value "$payload" version)" == "$latest" ]]
+  /bin/mkdir -p "$install_root"
+  lock_installation
+  current="$(installed_version)"
+  if ! is-at-least "$latest" "$current"; then
+    target="$install_root/${plugin_id}_${latest}"
+    [[ ! -e "$target" && ! -L "$target" ]]
+    stage="$(/usr/bin/mktemp -d "$install_root/.creator-bridge-stage.XXXXXX")"
+    /usr/bin/ditto "$payload" "$stage/plugin"
+    /bin/mv -- "$stage/plugin" "$target"
+    current=$latest
+    installed=true
+  fi
+  register_version "$current"
+  prune_previous_versions "$current"
+  result "$current" "$latest" false "$installed"
 }
 
 if [[ "$mode" == install-local ]]; then
@@ -99,7 +188,14 @@ fi
 
 # Use a stable release and its GitHub-provided digest. The browser never supplies URLs.
 premiere_selected
+if [[ "$mode" == check || "$mode" == repair ]]; then
+  repair_current_version
+fi
 current="$(installed_version)"
+if [[ "$mode" == repair ]]; then
+  result "$current" "$current" false false
+  exit 0
+fi
 release="$workspace/release.json"
 http_status="$(/usr/bin/curl -q -sS --proto '=https' --connect-timeout 4 --max-time 10 \
   --max-filesize 1048576 -H 'Accept: application/vnd.github+json' \
@@ -116,6 +212,9 @@ latest=${tag#v}
 [[ "$tag" == "v$latest" ]]
 valid_version "$latest"
 if is-at-least "$latest" "$current"; then
+  if [[ "$mode" == install && "$expected" == "$latest" ]]; then
+    repair_current_version
+  fi
   result "$current" "$latest" false false
   exit 0
 fi
