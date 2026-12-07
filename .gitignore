@@ -3,6 +3,8 @@
 *.zip.sha256
 macos/Resources/com.capture8k.native.json
 macos/build/
+windows/bin/
+windows/obj/
 **/ModuleCache/
 outputs/
 coverage/
