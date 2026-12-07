@@ -55,7 +55,7 @@ Chrome sources are in `extension/` and Firefox sources in `extension-firefox/`. 
 
 Chrome uses `chrome.debugger` and `Page.captureScreenshot`. The macOS agent can restart Chrome in its capture mode to preserve the viewport height. Firefox uses `tabs.captureVisibleTab` with Gecko’s scale factor.
 
-The macOS tests use Xcode and Node.js. The Windows package builds with Python 3.11+ and the .NET 10 SDK. GitHub Actions also tests the Windows x64 installer and companion.
+The macOS tests use Xcode and Node.js. The Windows package builds with Python 3.11+ and the .NET 10 SDK. GitHub Actions tests the Windows installer and companion on x64 and ARM64.
 
 ```sh
 git submodule update --init

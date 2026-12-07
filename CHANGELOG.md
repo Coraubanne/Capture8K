@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.10.0 · 7 décembre 2026
+
+- Capture 4K et 8K sous Windows avec un compagnon natif x64 ou ARM64.
+- Choix du dossier, son de fin et export vers Premiere Pro via le panneau Creator Bridge partagé.
+- Installateur Windows par compte et accès aux nouvelles versions depuis les réglages de l’extension.
+
 ## 2.9.3 · 27 novembre 2026
 
 - L’extension se recharge après une mise à jour. Elle détecte aussi une ancienne version qui tourne encore dans le navigateur.

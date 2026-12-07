@@ -55,7 +55,7 @@ Les extensions se trouvent dans `extension/` et `extension-firefox/`. Les compag
 
 Chrome utilise `chrome.debugger` et `Page.captureScreenshot`. L’agent macOS peut relancer Chrome dans son mode de capture pour conserver la hauteur de la zone visible. Firefox utilise `tabs.captureVisibleTab` et le facteur d’échelle du moteur Gecko.
 
-Les tests macOS utilisent Xcode et Node.js. Le paquet Windows se construit avec Python 3.11+ et le SDK .NET 10. GitHub Actions teste aussi l’installateur et le compagnon Windows x64.
+Les tests macOS utilisent Xcode et Node.js. Le paquet Windows se construit avec Python 3.11+ et le SDK .NET 10. GitHub Actions teste l’installateur et le compagnon Windows sur x64 et ARM64.
 
 ```sh
 git submodule update --init

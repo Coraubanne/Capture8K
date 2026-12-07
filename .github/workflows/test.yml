@@ -27,12 +27,16 @@ jobs:
         run: node --test tests/test-background.mjs macos/Tests/test-native-host.mjs
 
   windows:
-    runs-on: windows-2025
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        architecture: [x64, arm64]
+        include:
+          - architecture: x64
+            runner: windows-2025
+          - architecture: arm64
+            runner: windows-11-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -43,11 +47,10 @@ jobs:
           node-version: '24'
       - name: Build Windows package
         run: python scripts/build-windows.py ${{ matrix.architecture }}
-      - name: Install x64 package and check browser registrations
-        if: matrix.architecture == 'x64'
+      - name: Install Windows package and check browser registrations
         shell: pwsh
         run: |
-          $archive = Get-ChildItem outputs/Capture8K-Windows-x64-*.zip | Select-Object -First 1
+          $archive = Get-ChildItem outputs/Capture8K-Windows-${{ matrix.architecture }}-*.zip | Select-Object -First 1
           $directory = Join-Path $env:RUNNER_TEMP Capture8K-Package
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $directory
           $install = Start-Process -FilePath (Join-Path $directory Capture8K.exe) -ArgumentList '--install', '--quiet' -Wait -PassThru
@@ -60,7 +63,6 @@ jobs:
             }
           }
       - name: Test Windows native host
-        if: matrix.architecture == 'x64'
         run: node windows/test-native-host.mjs
       - name: Test real Chromium 4K and 8K capture
         if: matrix.architecture == 'x64'
@@ -68,6 +70,19 @@ jobs:
           npm install --prefix windows --no-save playwright@1.58.2
           npx --prefix windows playwright install chromium
           node windows/test-chromium.mjs
+      - name: Test real Firefox 4K and 8K capture
+        if: matrix.architecture == 'x64'
+        shell: pwsh
+        run: |
+          $driver = Get-Command geckodriver -ErrorAction SilentlyContinue
+          if (!$driver) {
+            $zip = Join-Path $env:RUNNER_TEMP geckodriver.zip
+            $folder = Join-Path $env:RUNNER_TEMP FirefoxDriver
+            Invoke-WebRequest 'https://github.com/mozilla/geckodriver/releases/download/v0.36.0/geckodriver-v0.36.0-win64.zip' -OutFile $zip
+            Expand-Archive -LiteralPath $zip -DestinationPath $folder
+            $env:GECKODRIVER = Join-Path $folder geckodriver.exe
+          }
+          node windows/test-firefox.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: Capture8K-Windows-${{ matrix.architecture }}

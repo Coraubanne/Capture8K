@@ -21,7 +21,11 @@ const site = createServer((_, response) => {
   main{min-height:1800px;padding:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
   section{min-height:120px;padding:20px;background:white;border:2px solid #587488}</style>
   <main>${Array.from({ length: 30 }, (_, i) => `<section>Test ${i + 1}<p>Viewport and browser raster</p></section>`).join("")}</main>
-  <header></header><footer></footer>`);
+  <header></header><footer></footer>
+  <svg width="32" height="12" style="position:fixed;left:40px;top:24px" aria-hidden="true">
+    <rect width="32" height="12" fill="white"/>
+    ${Array.from({ length: 32 }, (_, i) => `<rect x="${i}" width=".5" height="12" fill="black"/>`).join("")}
+  </svg>`);
 });
 await new Promise(resolve => site.listen(0, "127.0.0.1", resolve));
 let context;
@@ -57,6 +61,31 @@ try {
     const png = await readFile(result.path);
     assert.equal(png.readUInt32BE(16), result.width);
     assert.equal(png.readUInt32BE(20), result.height);
+    if (formatId === "8k") {
+      // The SVG has half-CSS-pixel stripes. The 8K raster should resolve
+      // repeated black and white stripes that the 1x viewport blends into gray.
+      const contrast = await probe.evaluate(async ({ base64, width, viewportWidth }) => {
+        const blob = new Blob([Uint8Array.fromBase64(base64)], { type: "image/png" });
+        const image = await createImageBitmap(blob);
+        const scale = width / viewportWidth;
+        const canvas = new OffscreenCanvas(Math.floor(30 * scale), 1);
+        const context = canvas.getContext("2d");
+        context.drawImage(image, -Math.ceil(41 * scale), -Math.floor(30 * scale));
+        const line = context.getImageData(0, 0, canvas.width, 1).data;
+        let last = 0;
+        let transitions = 0;
+        for (let i = 0; i < line.length; i += 4) {
+          const color = line[i] < 60 ? -1 : line[i] > 195 ? 1 : 0;
+          if (color && color !== last) {
+            transitions++;
+            last = color;
+          }
+        }
+        image.close();
+        return transitions;
+      }, { base64: png.toString("base64"), width: result.width, viewportWidth: before[0] });
+      assert.ok(contrast >= 40, `8K raster resolved only ${contrast} stripe transitions`);
+    }
     assert.deepEqual(await current(), before);
     console.log(`Chromium ${formatId}: ${result.width} × ${result.height} in ${result.elapsedMs} ms, viewport preserved`);
   }
