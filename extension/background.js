@@ -154,15 +154,16 @@ function waitForNativeMessage(predicate, timeoutMs, timeoutMessage) {
   });
 }
 
-async function ensureNativeHost() {
+async function ensureNativeHost(captureId = null) {
   const port = connectNativeHost();
   if (!port) throw new Error(nativeConnectionError);
   const reply = waitForNativeMessage(
-    (message) => message?.type === "settings",
+    (message) => message?.type === "settings" &&
+      (message.platform !== "windows" || (message.captureId ?? null) === captureId),
     1600,
     "L’app Capture8K ne répond pas. Ouvre-la puis réessaie."
   );
-  port.postMessage({ type: "ping" });
+  port.postMessage(captureId ? { type: "ping", captureId } : { type: "ping" });
   const settings = await reply;
   nativeConnected = true;
   return settings;
@@ -2326,11 +2327,14 @@ async function captureTab(tab, requestedFormatId) {
   let attached = false;
   const startedAt = Date.now();
   const deadline = startedAt + CAPTURE_DEADLINE_MS;
+  let windowsHost = false;
 
   try {
     await setBadge("APP", "#1d4ed8");
     await setState("working", "Connexion à l’app Capture8K…", { progress: 0.03, formatId: format.id });
-    const nativeSettings = await ensureNativeHost();
+    const nativeSettings = await ensureNativeHost(stateKey);
+    windowsHost = nativeSettings.platform === "windows";
+    if (nativeSettings.captureError) throw new Error(nativeSettings.captureError);
     if (nativeSettings.browserCaptureModeReady !== true) {
       nativePort.postMessage({ type: "prepare-browser" });
       throw new Error(
@@ -2514,6 +2518,8 @@ async function captureTab(tab, requestedFormatId) {
       width: dimensions.width,
       height: dimensions.height,
       path: saved.path,
+      premiereImportQueued: saved.premiereImportQueued,
+      premiereImportWarning: saved.premiereImportWarning,
       certificate: {
         ...certificate,
         mirrorMeanDifference: saved.mirrorMeanDifference,
@@ -2537,7 +2543,10 @@ async function captureTab(tab, requestedFormatId) {
       elapsedMs
     };
   } catch (error) {
-    const message = friendlyError(error);
+    let message = friendlyError(error);
+    if (windowsHost && /viewport a changé/i.test(message)) {
+      message += " Sur Windows, si le bandeau Chrome réduit la page, utilise Firefox ou consulte la configuration Chrome de Capture8K.";
+    }
     await setBadge("!", "#dc2626");
     await setState("error", message, {
       progress: 0,
@@ -2615,7 +2624,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         completionSound: settings.completionSound,
         formatId: resolveFormat(settings.resolution).id,
         browserCaptureModeReady: settings.browserCaptureModeReady === true,
-        browserName: settings.browserName || "Google Chrome"
+        browserName: settings.browserName || "Google Chrome",
+        platform: settings.platform
       }))
       .catch((error) => sendResponse({ connected: false, error: friendlyError(error) }));
     return true;
@@ -2667,7 +2677,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then(() => {
         if (outputMode === "custom") {
           const changed = waitForNativeMessage(
-            (nativeMessage) => nativeMessage?.type === "settings-changed" && nativeMessage.outputMode === "custom",
+            (nativeMessage) => nativeMessage?.type === "folder-picker-closed" ||
+              (nativeMessage?.type === "settings-changed" && nativeMessage.outputMode === "custom"),
             5 * 60 * 1000,
             "Le dossier n’a pas été choisi."
           );
@@ -2682,7 +2693,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         nativePort.postMessage({ type: "set-settings", outputMode });
         return changed;
       })
-      .then((settings) => sendResponse({ ok: true, settings }))
+      .then((settings) => sendResponse(settings.type === "folder-picker-closed"
+        ? { ok: false, cancelled: settings.cancelled, error: settings.error }
+        : { ok: true, settings }))
       .catch((error) => sendResponse({ ok: false, error: friendlyError(error) }));
     return true;
   }

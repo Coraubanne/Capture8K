@@ -8,7 +8,15 @@ Enregistrez la partie visible d’une page web en PNG 4K ou 8K. Capture8K conser
 
 Apple Silicon · macOS 13+ · Chrome 125+ ou Firefox 125+
 
+Windows 10/11 · x64 ou ARM64 · Chrome, Edge ou Firefox
+
 ## Installer Capture8K
+
+### Windows
+
+Extrayez le ZIP Windows adapté à votre PC, puis lancez **Install Capture8K.cmd**. Le compagnon s’installe dans votre compte Windows. Suivez le [guide Windows](windows/README.md) pour charger l’extension dans votre navigateur, configurer Chrome si nécessaire et activer l’export Premiere Pro.
+
+### macOS
 
 1. Téléchargez l’archive `Capture8K-complet-v…zip` dans la dernière release et décompressez-la. Sur GitHub, **Code → Download ZIP** donne accès au code source.
 2. Dans Terminal, placez-vous dans le dossier **Capture8K complet** et lancez `./install-macos.sh`. Le script installe l’application macOS et copie les extensions dans `~/Documents/Capture8K`.
@@ -21,11 +29,11 @@ Apple Silicon · macOS 13+ · Chrome 125+ ou Firefox 125+
 
 ## Faire une capture
 
-Ouvrez une page, choisissez **4K** ou **8K** dans l’extension et cliquez sur **Capturer**. Le raccourci `⌘⇧8` relance une capture avec le réglage courant. La roue ouvre les réglages pour choisir le dossier d’enregistrement, la langue de l’interface et le son de fin.
+Ouvrez une page, choisissez **4K** ou **8K** dans l’extension et cliquez sur **Capturer**. Le raccourci est `⌘⇧8` sur macOS et `Ctrl+Maj+8` sur Windows. La roue ouvre les réglages pour choisir le dossier d’enregistrement, la langue de l’interface et le son de fin.
 
 Le grand côté du PNG mesure **3 840 px en 4K** ou **7 680 px en 8K**. Capture8K effectue un nouveau rendu de la zone visible avec le moteur du navigateur et conserve les proportions. Les images intégrées conservent le niveau de détail de leurs sources.
 
-Les captures sont traitées sur le Mac. Le compagnon vérifie leurs dimensions et compare des images témoins avant d’écrire le PNG.
+Les captures sont traitées localement. Le compagnon vérifie leurs dimensions et compare des images témoins avant d’écrire le PNG.
 
 ## Envoyer une capture vers Premiere Pro
 
@@ -33,7 +41,7 @@ Ouvrez un projet enregistré dans **Premiere Pro 25.6 ou ultérieur**, puis affi
 
 ## Mettre à jour
 
-Ouvrez **Réglages → Chercher une mise à jour** dans l’extension. Le compagnon vérifie l’empreinte SHA-256 avant de remplacer l’app et les fichiers des extensions. Sous Firefox, rechargez le module temporaire pour utiliser les nouveaux fichiers. Lorsque Premiere Pro est la destination choisie, Capture8K vérifie aussi Creator Bridge séparément.
+Ouvrez **Réglages → Chercher une mise à jour** dans l’extension. Sur macOS, le compagnon vérifie l’empreinte SHA-256 avant de remplacer l’app et les fichiers des extensions. Sur Windows, l’extension ouvre le téléchargement du nouvel installateur sur GitHub. Rechargez l’extension après l’installation. Lorsque Premiere Pro est la destination choisie, Capture8K vérifie aussi Creator Bridge séparément.
 
 ## Projet et assistance
 
@@ -43,11 +51,11 @@ Ouvrez **Réglages → Chercher une mise à jour** dans l’extension. Le compag
 <details>
 <summary>Architecture et tests</summary>
 
-Les extensions se trouvent dans `extension/` et `extension-firefox/`. Le compagnon macOS et l’hôte de messagerie native sont écrits en Objective-C dans `macos/`. Le panneau Creator Bridge est référencé comme sous-module dans `vendor/CreatorBridge`.
+Les extensions se trouvent dans `extension/` et `extension-firefox/`. Les compagnons de messagerie native se trouvent dans `macos/` (Objective-C) et `windows/` (C#). Le panneau Creator Bridge est référencé comme sous-module dans `vendor/CreatorBridge`.
 
 Chrome utilise `chrome.debugger` et `Page.captureScreenshot`. L’agent macOS peut relancer Chrome dans son mode de capture pour conserver la hauteur de la zone visible. Firefox utilise `tabs.captureVisibleTab` et le facteur d’échelle du moteur Gecko.
 
-Les tests s’exécutent sur macOS avec les outils de ligne de commande Xcode et Node.js.
+Les tests macOS utilisent Xcode et Node.js. Le paquet Windows se construit avec Python 3.11+ et le SDK .NET 10. GitHub Actions teste aussi l’installateur et le compagnon Windows x64.
 
 ```sh
 git submodule update --init

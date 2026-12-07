@@ -143,15 +143,16 @@ function connectNativeHost() {
   }
 }
 
-async function ensureNativeHost() {
+async function ensureNativeHost(captureId = null) {
   const port = connectNativeHost();
   if (!port) throw new Error(nativeConnectionError);
   const responsePromise = waitForNativeMessage(
-    (message) => message?.type === "settings",
+    (message) => message?.type === "settings" &&
+      (message.platform !== "windows" || (message.captureId ?? null) === captureId),
     2500,
     "L’app Capture8K ne répond pas."
   );
-  port.postMessage({ type: "ping" });
+  port.postMessage(captureId ? { type: "ping", captureId } : { type: "ping" });
   const settings = await responsePromise;
   nativeConnected = true;
   nativeSettings = settings;
@@ -440,7 +441,8 @@ async function captureTab(tab, requestedFormatId) {
       progress: 0.05,
       formatId: format.id
     });
-    const settings = await ensureNativeHost();
+    const settings = await ensureNativeHost(stateKey);
+    if (settings.captureError) throw new Error(settings.captureError);
     if (settings.resolution !== format.id) {
       nativePort.postMessage({ type: "set-settings", resolution: format.id });
       await api.storage.local.set({ captureResolution: format.id });
@@ -512,6 +514,8 @@ async function captureTab(tab, requestedFormatId) {
       width: render.width,
       height: render.height,
       path: saved.path,
+      premiereImportQueued: saved.premiereImportQueued,
+      premiereImportWarning: saved.premiereImportWarning,
       certificate: { ...certificate, elapsedMs }
     });
     setTimeout(() => api.action.setBadgeText({ text: "" }), 5000);
@@ -590,7 +594,8 @@ api.runtime.onMessage.addListener((message) => {
     return ensureNativeHost().then(() => {
       if (outputMode === "custom") {
         const changed = waitForNativeMessage(
-          (nativeMessage) => nativeMessage?.type === "settings-changed" && nativeMessage.outputMode === "custom",
+          (nativeMessage) => nativeMessage?.type === "folder-picker-closed" ||
+            (nativeMessage?.type === "settings-changed" && nativeMessage.outputMode === "custom"),
           5 * 60 * 1000,
           "Le dossier n’a pas été choisi."
         );
@@ -604,7 +609,9 @@ api.runtime.onMessage.addListener((message) => {
       );
       nativePort.postMessage({ type: "set-settings", outputMode });
       return changed;
-    }).then((settings) => ({ ok: true, settings }))
+    }).then((settings) => settings.type === "folder-picker-closed"
+      ? { ok: false, cancelled: settings.cancelled, error: settings.error }
+      : { ok: true, settings })
       .catch((error) => ({ ok: false, error: error?.message || String(error) }));
   }
   if (message?.type === "capture8k-check-update") {

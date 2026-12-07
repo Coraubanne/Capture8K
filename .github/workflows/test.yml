@@ -25,3 +25,51 @@ jobs:
         run: ./macos/build.sh
       - name: Test Chrome and the native capture host
         run: node --test tests/test-background.mjs macos/Tests/test-native-host.mjs
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build Windows package
+        run: python scripts/build-windows.py ${{ matrix.architecture }}
+      - name: Install x64 package and check browser registrations
+        if: matrix.architecture == 'x64'
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem outputs/Capture8K-Windows-x64-*.zip | Select-Object -First 1
+          $directory = Join-Path $env:RUNNER_TEMP Capture8K-Package
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $directory
+          $install = Start-Process -FilePath (Join-Path $directory Capture8K.exe) -ArgumentList '--install', '--quiet' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed ($($install.ExitCode))" }
+          foreach ($browser in 'Google\Chrome', 'Chromium', 'Microsoft\Edge', 'Mozilla') {
+            $manifestPath = (Get-Item "HKCU:\Software\$browser\NativeMessagingHosts\com.capture8k.native").GetValue('')
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            if ($manifest.name -ne 'com.capture8k.native' -or !(Test-Path -LiteralPath $manifest.path)) {
+              throw "Invalid native host registration for $browser"
+            }
+          }
+      - name: Test Windows native host
+        if: matrix.architecture == 'x64'
+        run: node windows/test-native-host.mjs
+      - name: Test real Chromium 4K and 8K capture
+        if: matrix.architecture == 'x64'
+        run: |
+          npm install --prefix windows --no-save playwright@1.58.2
+          npx --prefix windows playwright install chromium
+          node windows/test-chromium.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Capture8K-Windows-${{ matrix.architecture }}
+          path: outputs/Capture8K-Windows-*
+          if-no-files-found: error

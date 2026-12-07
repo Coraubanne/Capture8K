@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
 
 for (const directory of ["extension", "extension-firefox"]) {
   const manifest = JSON.parse(await readFile(new URL(`../${directory}/manifest.json`, import.meta.url), "utf8"));
@@ -216,7 +215,7 @@ globalThis.chrome = {
   }
 };
 
-await import(pathToFileURL(new URL("../extension/background.js", import.meta.url).pathname));
+await import(new URL("../extension/background.js", import.meta.url));
 assert.equal(typeof runtimeMessageListener, "function");
 assert.equal(typeof commandListener, "function");
 assert.equal(typeof nativeDisconnectListener, "function");

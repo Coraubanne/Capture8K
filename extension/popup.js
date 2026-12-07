@@ -36,6 +36,7 @@ let nativeStatus = null;
 let availableUpdate = null;
 let updateFeedback = {};
 let bridgeUpdate = null;
+let manualBridgeUpdate = false;
 let bridgeFeedback = "";
 let bridgeRequest = 0;
 let destinationError = "";
@@ -74,7 +75,12 @@ function localizedCaptureMessage() {
   const { state, key, message, width, height } = captureState;
   const format = formats[selectedFormat];
   if (key) return copy(key, { format });
-  if (state === "done" && width && height) return `${copy("saved")} · ${width} × ${height}`;
+  if (state === "done" && width && height) {
+    const saved = `${copy("saved")} · ${width} × ${height}`;
+    if (captureState.premiereImportWarning) return saved + " · " + copy("premiereQueueFailed");
+    if (captureState.premiereImportQueued) return saved + " · " + copy("premiereQueued");
+    return saved;
+  }
   if (language === "fr" && message) return message;
   if (state === "error") {
     if (/pages? internes?|impossible de capturer cet onglet|\bchrome:\/\//i.test(message || "")) return copy("restrictedPage");
@@ -160,7 +166,8 @@ function setSettingsOpen(open) {
 
 function renderUpdate() {
   const { key, version, error } = updateFeedback;
-  const buttonKey = key === "updateInstalled" ? "updateDone" : availableUpdate ? "installUpdate" : "checkUpdate";
+  const buttonKey = key === "updateInstalled" ? "updateDone"
+    : availableUpdate?.manual ? "openUpdate" : availableUpdate ? "installUpdate" : "checkUpdate";
   checkUpdate.textContent = copy(buttonKey);
   updateStatus.textContent = error && language === "fr" ? error : key ? copy(key, { version }) : "";
   updateStatus.title = error || "";
@@ -170,7 +177,7 @@ function renderUpdate() {
 function renderBridgeUpdate() {
   const premiere = nativeStatus?.outputMode === "premiere";
   installBridgeUpdate.hidden = !premiere || !bridgeUpdate;
-  if (bridgeUpdate) installBridgeUpdate.textContent = copy("installBridge", { version: bridgeUpdate });
+  if (bridgeUpdate) installBridgeUpdate.textContent = copy(manualBridgeUpdate ? "downloadBridge" : "installBridge", { version: bridgeUpdate });
   bridgeUpdateStatus.hidden = !premiere || !bridgeFeedback;
   bridgeUpdateStatus.textContent = bridgeFeedback ? copy(bridgeFeedback) : "";
 }
@@ -189,7 +196,9 @@ async function updateCreatorBridge(install = false) {
     if (!result?.ok) throw new Error("Creator Bridge");
     if (request !== bridgeRequest) return;
     bridgeUpdate = result.available ? result.latestVersion : null;
-    bridgeFeedback = install ? "bridgeInstalled" : result.currentVersion && !result.available ? "bridgeUpToDate" : "";
+    manualBridgeUpdate = result.manual === true;
+    bridgeFeedback = result.opened ? "bridgeDownloadOpened"
+      : install ? "bridgeInstalled" : result.currentVersion && !result.available ? "bridgeUpToDate" : "";
   } catch {
     if (request !== bridgeRequest) return;
     bridgeFeedback = install ? "bridgeInstallFailed" : "bridgeCheckFailed";
@@ -228,6 +237,10 @@ destination.addEventListener("change", async () => {
   destinationError = "";
   try {
     const result = await api.runtime.sendMessage({ type: "capture8k-set-destination", outputMode });
+    if (result?.cancelled) {
+      renderDestination();
+      return;
+    }
     if (!result?.ok) throw new Error(result?.error || copy("destinationError"));
     setNativeStatus({ ...result.settings, connected: true });
   } catch (error) {
@@ -261,7 +274,7 @@ completionSound.addEventListener("change", async () => {
 checkUpdate.addEventListener("click", async () => {
   const checking = !availableUpdate;
   checkUpdate.disabled = true;
-  updateFeedback = { key: availableUpdate ? "installingUpdate" : "checkingUpdate" };
+  updateFeedback = { key: availableUpdate?.manual ? "openingUpdate" : availableUpdate ? "installingUpdate" : "checkingUpdate" };
   renderUpdate();
   try {
     const result = await api.runtime.sendMessage(availableUpdate ? {
@@ -272,7 +285,7 @@ checkUpdate.addEventListener("click", async () => {
     } : { type: "capture8k-check-update" });
     if (!result?.ok) throw new Error(result?.error || copy("updateError"));
     availableUpdate = result.updateAvailable ? result : null;
-    updateFeedback = result.installed ? { key: "updateInstalled" } : {
+    updateFeedback = result.opened ? { key: "updateOpened" } : result.installed ? { key: "updateInstalled" } : {
       key: result.updateAvailable ? "updateAvailable" : "upToDate",
       version: result.updateAvailable ? result.latestVersion : result.currentVersion
     };

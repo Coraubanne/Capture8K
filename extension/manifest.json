@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Capture8K",
-  "description": "Rerastérise la page visible en PNG natif 4K ou 8K sans déplacer sa mise en page, puis la certifie avec l’app macOS.",
+  "description": "Rerastérise la page visible en PNG natif 4K ou 8K et vérifie le résultat avant l’enregistrement.",
   "version": "2.9.4",
   "minimum_chrome_version": "125",
   "icons": {
