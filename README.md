@@ -4,7 +4,9 @@
 
 Enregistrez la partie visible d’une page web en PNG 4K ou 8K. Capture8K conserve les proportions et vérifie le résultat avant l’enregistrement. Il peut aussi envoyer la capture dans votre projet Premiere Pro.
 
-**[Télécharger Capture8K](https://github.com/Coraubanne/Capture8K/releases/latest)** · [Historique des versions](CHANGELOG.md) · [English](README.en.md)
+**[Télécharger pour macOS](https://github.com/Coraubanne/Capture8K/releases/latest/download/Capture8K-macOS.zip)** · **[Télécharger pour Windows x64](https://github.com/Coraubanne/Capture8K/releases/latest/download/Capture8K-Windows-x64.zip)** · **[Télécharger pour Windows ARM64](https://github.com/Coraubanne/Capture8K/releases/latest/download/Capture8K-Windows-arm64.zip)**
+
+[Dernière version](https://github.com/Coraubanne/Capture8K/releases/latest) · [Historique des versions](CHANGELOG.md) · [English](README.en.md)
 
 Apple Silicon · macOS 13+ · Chrome 125+ ou Firefox 125+
 
@@ -14,11 +16,11 @@ Windows 10/11 · x64 ou ARM64 · Chrome, Edge ou Firefox
 
 ### Windows
 
-Extrayez le ZIP Windows adapté à votre PC, puis lancez **Install Capture8K.cmd**. Le compagnon s’installe dans votre compte Windows. Suivez le [guide Windows](windows/README.md) pour charger l’extension dans votre navigateur, configurer Chrome si nécessaire et activer l’export Premiere Pro.
+Choisissez **x64** pour un PC Intel ou AMD, ou **ARM64** pour un PC Windows sur ARM. Extrayez le ZIP et lancez **Install Capture8K.cmd**. Le compagnon s’installe dans votre compte Windows. Suivez le [guide Windows](windows/README.md) pour charger l’extension dans votre navigateur, configurer Chrome si nécessaire et activer l’export Premiere Pro.
 
 ### macOS
 
-1. Téléchargez l’archive `Capture8K-complet-v…zip` dans la dernière release et décompressez-la. Sur GitHub, **Code → Download ZIP** donne accès au code source.
+1. Téléchargez le ZIP macOS ci-dessus et décompressez-le. Sur GitHub, **Code → Download ZIP** donne accès au code source.
 2. Dans Terminal, placez-vous dans le dossier **Capture8K complet** et lancez `./install-macos.sh`. Le script installe l’application macOS et copie les extensions dans `~/Documents/Capture8K`.
 3. Suivez les étapes correspondant à votre navigateur.
 
@@ -62,5 +64,7 @@ git submodule update --init
 ./macos/build.sh
 node --test tests/test-background.mjs macos/Tests/test-native-host.mjs
 ```
+
+Pour publier une version, joignez les ZIP versionnés et leurs fichiers SHA-256 à la release. Ajoutez les mêmes ZIP sous les noms `Capture8K-macOS.zip`, `Capture8K-Windows-x64.zip` et `Capture8K-Windows-arm64.zip` pour les liens de téléchargement direct. Les noms versionnés servent à la vérification des mises à jour dans l’extension.
 
 </details>
