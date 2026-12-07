@@ -79,8 +79,8 @@ async function capture(id, name, render, expectedWidth = width, expectedHeight =
   assert.equal(ready.ok, true, ready.error);
   for (const [kind, bytes] of [["reference", reference], ["baseline", reference], ["render", render]]) {
     const encoded = bytes.toString("base64");
-    for (let offset = 0; offset < encoded.length; offset += 512 * 1024) {
-      send({ type: "save-chunk", jobId: id, kind, data: encoded.slice(offset, offset + 512 * 1024) });
+    for (let offset = 0; offset < encoded.length; offset += 640 * 1024) {
+      send({ type: "save-chunk", jobId: id, kind, data: encoded.slice(offset, offset + 640 * 1024) });
     }
   }
   send({ type: "save-end", jobId: id });
@@ -98,7 +98,7 @@ try {
   assert.equal(update.result.ok, false);
   assert.match(update.result.error, /inactive/);
 
-  const saved = await capture(randomUUID(), "8k.png", fixture);
+  const saved = await capture(randomUUID(), "Capture Firefox 8k.png", fixture);
   assert.equal(saved.ok, true, saved.error);
   assert.equal(saved.renderMeanDifference, 0);
   assert.deepEqual(await readFile(saved.path), fixture);
@@ -115,7 +115,7 @@ try {
   const mismatch = await capture(randomUUID(), "mismatch.png", flatPng(width, height));
   assert.equal(mismatch.ok, false);
   assert.match(mismatch.error, /rendu haute définition/);
-  assert.deepEqual((await readdir(directory)).filter(path => path.endsWith(".png")).sort(), ["4k.png", "8k.png"]);
+  assert.deepEqual((await readdir(directory)).filter(path => path.endsWith(".png")).sort(), ["4k.png", "Capture Firefox 8k.png"]);
 
   send({ type: "set-completion-sound", enabled: false });
   assert.equal((await waitFor(message => message.type === "completion-sound-status")).enabled, false);

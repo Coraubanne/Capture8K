@@ -26,7 +26,7 @@ internal sealed class CaptureJob : IDisposable
         width = request.GetProperty("expectedWidth").GetInt32();
         height = request.GetProperty("expectedHeight").GetInt32();
         if (!Guid.TryParseExact(Id, "D", out _) ||
-            !Regex.IsMatch(filename, @"\A[A-Za-z0-9._-]{1,140}\.png\z") ||
+            !Regex.IsMatch(filename, @"\A[A-Za-z0-9._-][A-Za-z0-9 ._-]{0,139}\.png\z") ||
             width <= 0 || height <= 0 || Math.Max(width, height) is not (3840 or 7680))
             throw new InvalidDataException("Paramètres de capture invalides.");
 
@@ -54,7 +54,7 @@ internal sealed class CaptureJob : IDisposable
     internal void Append(string? kind, string? data)
     {
         if (kind is null || !inputs.TryGetValue(kind, out var output) ||
-            string.IsNullOrEmpty(data) || data.Length > 512 * 1024)
+            string.IsNullOrEmpty(data) || data.Length > 640 * 1024)
             throw new InvalidDataException("Morceau de capture invalide.");
         byte[] bytes = Convert.FromBase64String(data);
         if (output.Length + bytes.Length > 160L * 1024 * 1024)

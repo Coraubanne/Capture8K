@@ -49,7 +49,7 @@ def build(architecture, destination):
                 raise ValueError(f"Corrupt ZIP entry: {bad_file}")
     with archive.open("rb") as file:
         checksum = hashlib.file_digest(file, "sha256").hexdigest()
-    archive.with_suffix(".zip.sha256").write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
+    archive.with_suffix(".zip.sha256").write_text(f"{checksum}  {archive.name}\n", encoding="ascii", newline="\n")
     print(archive)
 
 
