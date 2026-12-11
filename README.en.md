@@ -8,7 +8,7 @@ Save the visible part of a web page as a 4K or 8K PNG. Capture8K preserves the p
 
 [Latest release](https://github.com/Coraubanne/Capture8K/releases/latest) · [Version history](CHANGELOG.md) · [Français](README.md)
 
-Apple Silicon · macOS 13+ · Chrome 125+ or Firefox 125+
+Apple Silicon · macOS 13+ · Chrome 125+ or Firefox 140+
 
 Windows 10/11 · x64 or ARM64 · Chrome, Edge, or Firefox
 

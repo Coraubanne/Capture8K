@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Capture8K pour Firefox",
   "description": "Rerastérise la page visible en PNG natif 4K ou 8K avec le moteur Gecko, sans upscale IA ni changement de viewport.",
-  "version": "2.10.0",
+  "version": "2.10.1",
+  "incognito": "not_allowed",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -43,9 +44,9 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "capture8k@coraubanne",
-      "strict_min_version": "125.0",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": ["websiteContent"]
       }
     }
   }

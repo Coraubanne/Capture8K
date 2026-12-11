@@ -1,7 +1,7 @@
 const api = globalThis.browser ?? globalThis.chrome;
 const isFirefox = typeof api.runtime.getBrowserInfo === "function";
 const manifestVersion = api.runtime.getManifest().version;
-const EXPECTED_EXTENSION_VERSION = "2.10.0";
+const EXPECTED_EXTENSION_VERSION = "2.10.1";
 // Unpacked extensions can read an updated popup while their background still runs old code.
 if (manifestVersion !== EXPECTED_EXTENSION_VERSION) api.runtime.reload();
 const captureButton = document.querySelector("#capture");

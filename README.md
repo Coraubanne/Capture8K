@@ -8,7 +8,7 @@ Enregistrez la partie visible d’une page web en PNG 4K ou 8K. Capture8K conser
 
 [Dernière version](https://github.com/Coraubanne/Capture8K/releases/latest) · [Historique des versions](CHANGELOG.md) · [English](README.en.md)
 
-Apple Silicon · macOS 13+ · Chrome 125+ ou Firefox 125+
+Apple Silicon · macOS 13+ · Chrome 125+ ou Firefox 140+
 
 Windows 10/11 · x64 ou ARM64 · Chrome, Edge ou Firefox
 

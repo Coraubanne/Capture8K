@@ -26,9 +26,9 @@
     </dict>
   </array>
   <key>CFBundleShortVersionString</key>
-  <string>2.10.0</string>
+  <string>2.10.1</string>
   <key>CFBundleVersion</key>
-  <string>2100</string>
+  <string>2101</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>

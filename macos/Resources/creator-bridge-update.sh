@@ -12,6 +12,7 @@ install_root="$uxp_root/Plugins/External"
 registry="$uxp_root/PluginsInfo/v1/premierepro.json"
 plugin_id=fr.clipflow.premiere.bridge
 repository=Coraubanne/CreatorBridge
+adobe_installer="/Library/Application Support/Adobe/Adobe Desktop Common/RemoteComponents/UPI/UnifiedPluginInstallerAgent/UnifiedPluginInstallerAgent.app/Contents/MacOS/UnifiedPluginInstallerAgent"
 files=(manifest.json index.html index.js styles.css LICENSE)
 workspace="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/creator-bridge-update.XXXXXX")"
 stage=""
@@ -74,7 +75,7 @@ register_version() {
   local prefix="\$localPlugins/External/${plugin_id}_"
   local minimum snapshot="$workspace/premiere-registration.json"
   local count index key old_path old_version record
-  local found=false existing=false
+  local found=false existing=false first_record=""
 
   valid_plugin "$folder"
   minimum="$(manifest_value "$folder" host.minVersion)"
@@ -95,12 +96,14 @@ register_version() {
   for (( index = 0; index < count; index++ )); do
     key="plugins.$index"
     [[ "$(/usr/bin/plutil -extract "$key.pluginId" raw -expect string -o - "$registration_stage" 2>/dev/null)" == "$plugin_id" ]] || continue
-    found=true
     old_path="$(/usr/bin/plutil -extract "$key.path" raw -expect string -o - "$registration_stage")"
     old_version="${old_path#"$prefix"}"
     # Leave installations managed from another location to their own installer.
     valid_version "$old_version"
     [[ "$old_path" == "$prefix$old_version" ]]
+    # Adobe may leave its previous version marked for uninstall until Premiere exits.
+    [[ "$(/usr/bin/plutil -extract "$key.status" raw -o - "$registration_stage" 2>/dev/null)" == uninstalling ]] && continue
+    found=true
     if [[ "$old_path" != "$entry_path" ||
           "$(/usr/bin/plutil -extract "$key.versionString" raw -o - "$registration_stage" 2>/dev/null)" != "$version" ||
           "$(/usr/bin/plutil -extract "$key.hostMinVersion" raw -o - "$registration_stage" 2>/dev/null)" != "$minimum" ]]; then
@@ -108,13 +111,20 @@ register_version() {
       /usr/bin/plutil -replace "$key.versionString" -string "$version" "$registration_stage"
       /usr/bin/plutil -replace "$key.hostMinVersion" -string "$minimum" "$registration_stage"
     fi
+    record="$(/usr/bin/plutil -extract "$key" xml1 -o - "$registration_stage")"
+    if [[ -z "$first_record" ]]; then
+      first_record=$record
+    elif [[ "$record" == "$first_record" ]]; then
+      /usr/bin/plutil -remove "$key" "$registration_stage"
+      index=$((index - 1))
+      count=$((count - 1))
+    fi
   done
   if [[ "$found" == false ]]; then
     record="$(printf '{"pluginId":"%s","path":"%s","versionString":"%s","hostMinVersion":"%s","name":"Creator Bridge","status":"enabled","type":"uxp"}' "$plugin_id" "$entry_path" "$version" "$minimum")"
     /usr/bin/plutil -insert plugins -json "$record" -append "$registration_stage"
   fi
 
-  /bin/cp -- "$registration_stage" "$workspace/registered.json"
   if [[ "$existing" == true ]]; then
     [[ ! -L "$registry" ]]
     /usr/bin/cmp -s -- "$snapshot" "$registry"
@@ -126,24 +136,22 @@ register_version() {
   registration_stage=""
 }
 
-prune_previous_versions() {
-  local latest=$1 folder version process_status=0
-  # A running Premiere can still read files from its old registration.
-  # Keep those files when the process list can't be read, too.
-  /usr/bin/pgrep -f '/Contents/MacOS/Adobe Premiere( Pro)?( [0-9]{4})?([[:space:]]|$)' >/dev/null 2>&1 || process_status=$?
-  [[ "$process_status" == 1 ]] || return 0
-  for folder in "$install_root"/${plugin_id}_*(N/); do
-    valid_plugin "$folder" || continue
-    version="$(manifest_value "$folder" version)"
-    valid_version "$version" || continue
-    [[ "${folder:t}" == "${plugin_id}_${version}" && "$version" != "$latest" ]] || continue
-    if is-at-least "$version" "$latest"; then
-      # Adobe can write its registry independently of the companion lock.
-      [[ -f "$registry" && ! -L "$registry" ]] || return 0
-      /usr/bin/cmp -s -- "$workspace/registered.json" "$registry" || return 0
-      /bin/rm -rf -- "$folder" || true
-    fi
-  done
+install_with_adobe() {
+  local payload=$1 version=$2 listing archive="$workspace/CreatorBridge-$2.ccx"
+  # Adobe's installer acts on the current system account, regardless of uxp_root.
+  [[ -x "$adobe_installer" && "$uxp_root" == "${HOME}/Library/Application Support/Adobe/UXP" ]] || return 1
+  listing="$("$adobe_installer" --list all 2>/dev/null)" || return 1
+  if [[ "${payload:h}" == "$install_root" ]] &&
+     print -r -- "$listing" | /usr/bin/awk -v version="$version" '
+       NF >= 3 && $(NF-2) == "Creator" && $(NF-1) == "Bridge" && $NF == version { found = 1 }
+       END { exit !found }
+     '; then
+    return 0
+  fi
+  (cd "$payload" && /usr/bin/zip -X -q "$archive" "${files[@]}") || return 1
+  "$adobe_installer" --install "$archive" >/dev/null 2>&1 || return 1
+  valid_plugin "$install_root/${plugin_id}_$version" &&
+    [[ "$(manifest_value "$install_root/${plugin_id}_$version" version)" == "$version" ]]
 }
 
 repair_current_version() {
@@ -153,7 +161,6 @@ repair_current_version() {
   current="$(installed_version)"
   if [[ "$current" != 0.0.0 ]]; then
     register_version "$current"
-    prune_previous_versions "$current"
   fi
   zsystem flock -u "$bridge_lock"
 }
@@ -167,15 +174,20 @@ install_payload() {
   current="$(installed_version)"
   if ! is-at-least "$latest" "$current"; then
     target="$install_root/${plugin_id}_${latest}"
-    [[ ! -e "$target" && ! -L "$target" ]]
-    stage="$(/usr/bin/mktemp -d "$install_root/.creator-bridge-stage.XXXXXX")"
-    /usr/bin/ditto "$payload" "$stage/plugin"
-    /bin/mv -- "$stage/plugin" "$target"
+    if ! install_with_adobe "$payload" "$latest"; then
+      [[ ! -e "$target" && ! -L "$target" ]]
+      stage="$(/usr/bin/mktemp -d "$install_root/.creator-bridge-stage.XXXXXX")"
+      /usr/bin/ditto "$payload" "$stage/plugin"
+      /bin/mv -- "$stage/plugin" "$target"
+    fi
     current=$latest
     installed=true
+  else
+    install_with_adobe "$install_root/${plugin_id}_$current" "$current" || true
   fi
+  # Only Adobe knows which paths its catalog can restore. Keep old payloads on
+  # disk when we register directly, so an Adobe refresh still has a working copy.
   register_version "$current"
-  prune_previous_versions "$current"
   result "$current" "$latest" false "$installed"
 }
 
@@ -212,8 +224,9 @@ latest=${tag#v}
 [[ "$tag" == "v$latest" ]]
 valid_version "$latest"
 if is-at-least "$latest" "$current"; then
-  if [[ "$mode" == install && "$expected" == "$latest" ]]; then
-    repair_current_version
+  if [[ "$mode" == install && "$expected" == "$latest" && "$current" == "$latest" ]]; then
+    install_payload "$install_root/${plugin_id}_$current" "$current"
+    exit 0
   fi
   result "$current" "$latest" false false
   exit 0

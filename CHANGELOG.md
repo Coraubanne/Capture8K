@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 2.10.1 · 11 décembre 2026
+
+- macOS : Creator Bridge reste disponible lorsqu’Adobe réécrit le registre des plug-ins.
+- Windows x64 et ARM64 : paquets actualisés et export Premiere via le CCX Creator Bridge.
+- Firefox 140+ : déclaration de la transmission des captures au compagnon local.
+
 ## 2.10.0 · 7 décembre 2026
 
 - Capture 4K et 8K sous Windows avec un compagnon natif x64 ou ARM64.
